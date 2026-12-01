@@ -599,28 +599,33 @@ class PaymentController
 
         $this->loadMidtrans();
 
-        $signatureKey = defined('MIDTRANS_SIGNATURE_KEY') ? trim((string) MIDTRANS_SIGNATURE_KEY) : '';
-        if (isset($raw['signature_key']) && $signatureKey !== '') {
-            $expectedWithSigKey = hash(
-                'sha512',
-                (string) ($raw['order_id'] ?? '')
-                . (string) ($raw['status_code'] ?? '')
-                . (string) ($raw['gross_amount'] ?? '')
-                . $signatureKey
-            );
-            $expectedWithServerKey = hash(
-                'sha512',
-                (string) ($raw['order_id'] ?? '')
-                . (string) ($raw['status_code'] ?? '')
-                . (string) ($raw['gross_amount'] ?? '')
-                . MIDTRANS_SERVER_KEY
-            );
-            $incomingSig = (string) $raw['signature_key'];
-            if (!hash_equals($expectedWithSigKey, $incomingSig) && !hash_equals($expectedWithServerKey, $incomingSig)) {
-                http_response_code(403);
-                exit('Invalid signature');
-            }
-        }
+       
+$serverKey = trim((string) MIDTRANS_SERVER_KEY);
+$incomingSig = (string) ($raw['signature_key'] ?? '');
+
+if (
+    $serverKey === '' ||
+    $incomingSig === '' ||
+    empty($raw['status_code']) ||
+    !isset($raw['gross_amount'])
+) {
+    http_response_code(403);
+    exit('Invalid notification signature');
+}
+
+$expectedSignature = hash(
+    'sha512',
+    (string) $raw['order_id'] .
+    (string) $raw['status_code'] .
+    (string) $raw['gross_amount'] .
+    $serverKey
+);
+
+if (!hash_equals($expectedSignature, $incomingSig)) {
+    http_response_code(403);
+    exit('Invalid signature');
+}
+
 
         $lookupId = !empty($raw['transaction_id']) ? (string) $raw['transaction_id'] : (string) $raw['order_id'];
         $statusResponse = \Midtrans\Transaction::status($lookupId);

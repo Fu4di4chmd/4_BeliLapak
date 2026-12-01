@@ -12,8 +12,8 @@ Aplikasi BeliLapak dirancang untuk membantu proses penjualan produk fashion seca
 1. akmal - Product Owner / System Analyst
 2. matsna - Scrum Master / Project Manager
 3. ika - UI/UX Designer
-4. waqidi - Frontend Developer
-5. fuad - Backend Developer
+4. waqidi - Backend Developer
+5. fuad - Frontend Developer
 6. putra - QA / Tester & Dokumentasi / Branding
 
 

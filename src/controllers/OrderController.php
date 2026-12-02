@@ -2,7 +2,9 @@
 <?php
 
 require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../config/api_config.php';
+require_once file_exists(__DIR__ . '/../config/api_config.php')
+    ? __DIR__ . '/../config/api_config.php'
+    : __DIR__ . '/../config/api_config.example.php';
 require_once __DIR__ . '/../models/OrderModel.php';
 
 class OrderController

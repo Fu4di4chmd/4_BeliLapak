@@ -131,12 +131,12 @@ require_once __DIR__ . '/../layouts/header.php';
 
                     <span>Status Pembayaran</span>
 
+                    <?php
+                    $payStatusRaw = strtolower(trim($order['status_pembayaran'] ?? 'pending'));
+                    $payStatusLabel = ($payStatusRaw === 'settlement') ? 'Dibayar' : ucfirst($payStatusRaw);
+                    ?>
                     <span class="orders-payment-status">
-                        <?= htmlspecialchars(
-                            ucfirst($order['status_pembayaran'] ?? '-'),
-                            ENT_QUOTES,
-                            'UTF-8'
-                        ); ?>
+                        <?= htmlspecialchars($payStatusLabel, ENT_QUOTES, 'UTF-8'); ?>
                     </span>
 
                 </div>

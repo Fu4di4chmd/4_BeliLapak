@@ -122,14 +122,12 @@ require_once __DIR__ . '/../layouts/header_admin.php';
                         </td>
 
                         <td>
+                            <?php
+                            $payRaw = strtolower(trim($order['status_pembayaran'] ?? 'pending'));
+                            $payLabel = ($payRaw === 'settlement') ? 'Dibayar' : ucfirst($payRaw);
+                            ?>
                             <span class="order-status">
-                                <?= htmlspecialchars(
-                                    ucfirst(
-                                        $order['status_pembayaran'] ?? '-'
-                                    ),
-                                    ENT_QUOTES,
-                                    'UTF-8'
-                                ); ?>
+                                <?= htmlspecialchars($payLabel, ENT_QUOTES, 'UTF-8'); ?>
                             </span>
                         </td>
 

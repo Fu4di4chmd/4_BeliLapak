@@ -1,12 +1,20 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
+require_once __DIR__ . '/env.php';
 
 class Database {
-    private $host = "localhost";
-    private $db_name = "belilapak_db";
-    private $username = "root"; // Sesuaikan dengan user database Anda
-    private $password = "";     // Sesuaikan dengan password database Anda
+    private $host;
+    private $db_name;
+    private $username;
+    private $password;
     public $conn;
+
+    public function __construct() {
+        $this->host = (string) belilapak_env('DB_HOST', 'localhost');
+        $this->db_name = (string) belilapak_env('DB_NAME', 'belilapak_db');
+        $this->username = (string) belilapak_env('DB_USER', 'root');
+        $this->password = (string) belilapak_env('DB_PASS', '');
+    }
 
     public function getConnection() {
         $this->conn = null;

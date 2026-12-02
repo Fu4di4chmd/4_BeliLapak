@@ -1,14 +1,18 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../config/api_config.php';
+require_once file_exists(__DIR__ . '/../config/api_config.php')
+    ? __DIR__ . '/../config/api_config.php'
+    : __DIR__ . '/../config/api_config.example.php';
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/../models/OrderModel.php';
+require_once __DIR__ . '/../models/ProductModel.php';
 require_once __DIR__ . '/ShippingController.php';
 
 class CheckoutController
 {
     private $userModel;
     private $orderModel;
+    private $productModel;
     private $shippingController;
 
     public function __construct()
@@ -16,7 +20,28 @@ class CheckoutController
         $db = (new Database())->getConnection();
         $this->userModel = new UserModel($db);
         $this->orderModel = new OrderModel($db);
+        $this->productModel = new ProductModel($db);
         $this->shippingController = new ShippingController();
+    }
+
+    private function validateCartStock(array $cartItems)
+    {
+        foreach ($cartItems as $item) {
+            $productId = (int) ($item['product_id'] ?? $item['id'] ?? 0);
+            $qty = (int) ($item['jumlah'] ?? 0);
+            $product = $productId > 0 ? $this->productModel->getProductById($productId) : null;
+            if (!$product) {
+                return ['ok' => false, 'error' => 'Salah satu produk di keranjang tidak lagi tersedia.'];
+            }
+            $stok = (int) ($product['stok'] ?? 0);
+            if ($stok <= 0) {
+                return ['ok' => false, 'error' => 'Stok produk "' . $product['nama_produk'] . '" sudah habis dan tidak dapat dibeli.'];
+            }
+            if ($qty > $stok) {
+                return ['ok' => false, 'error' => 'Jumlah pesanan "' . $product['nama_produk'] . '" melebihi stok tersedia (' . $stok . ').'];
+            }
+        }
+        return ['ok' => true, 'error' => ''];
     }
 
     public function index()
@@ -28,6 +53,13 @@ class CheckoutController
         $user = $this->userModel->getUserById((int) $_SESSION['user_id']);
         $cartItems = $_SESSION['cart'] ?? [];
         if (!$cartItems) { header('Location: index.php?action=cart'); exit; }
+
+        $stockCheck = $this->validateCartStock($cartItems);
+        if (!$stockCheck['ok']) {
+            $_SESSION['stock_error'] = $stockCheck['error'];
+            header('Location: index.php?action=cart');
+            exit;
+        }
 
         $subtotal = 0;
         foreach ($cartItems as $item) {
@@ -70,6 +102,11 @@ class CheckoutController
                 $this->sendJsonOrExit(true, 400, ['ok' => false, 'error' => 'Keranjang belanja kosong.'], '');
             }
             header('Location: index.php?action=cart'); exit;
+        }
+
+        $stockCheck = $this->validateCartStock($cartItems);
+        if (!$stockCheck['ok']) {
+            $this->sendJsonOrExit($isAjax, 400, ['ok' => false, 'error' => $stockCheck['error']], $stockCheck['error']);
         }
 
         $nama = trim($_POST['nama_penerima'] ?? '');

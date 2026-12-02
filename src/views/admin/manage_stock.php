@@ -5,11 +5,12 @@ $page_title = 'Kelola Stok';
 
 require_once __DIR__ . '/../layouts/header_admin.php';
 
+$summary = $stockSummary ?? ['habis' => 0, 'segera_restock' => 0, 'menipis' => 0, 'tersedia' => 0, 'total_produk' => count($products ?? [])];
 ?>
 
 <div class="admin-page-header">
     <h1>Kelola Stok</h1>
-    <p>Pantau dan perbarui jumlah stok produk BeliLapak.</p>
+    <p>Pantau dan perbarui stok produk BeliLapak.</p>
 </div>
 
 
@@ -20,6 +21,27 @@ require_once __DIR__ . '/../layouts/header_admin.php';
     </div>
 
 <?php endif; ?>
+
+<div class="dashboard-grid" style="margin-bottom: 24px;">
+    <div class="dashboard-card">
+        <div class="dashboard-card-content">
+            <span>Stok Habis</span>
+            <h3><?= (int) $summary['habis']; ?> Produk</h3>
+        </div>
+    </div>
+    <div class="dashboard-card">
+        <div class="dashboard-card-content">
+            <span>Segera Restock (&lt; 5)</span>
+            <h3><?= (int) $summary['segera_restock']; ?> Produk</h3>
+        </div>
+    </div>
+    <div class="dashboard-card">
+        <div class="dashboard-card-content">
+            <span>Stok Menipis (5&ndash;10)</span>
+            <h3><?= (int) $summary['menipis']; ?> Produk</h3>
+        </div>
+    </div>
+</div>
 
 
 <div class="admin-card">
@@ -33,10 +55,13 @@ require_once __DIR__ . '/../layouts/header_admin.php';
             <thead>
                 <tr>
                     <th>No</th>
-                    <th>gambar</th>
+                    <th>Gambar</th>
                     <th>Produk</th>
                     <th>Harga</th>
-                    <th>Stok Saat Ini</th>
+                    <th>Stok</th>
+                    <th>Terjual (3 Minggu)</th>
+                    <th>Rata-rata / Minggu</th>
+                    <th>Saran Restock</th>
                     <th>Ubah Stok</th>
                     <th>Status</th>
                 </tr>
@@ -93,6 +118,22 @@ require_once __DIR__ . '/../layouts/header_admin.php';
                         </td>
 
                         <td>
+                            <?= (int) ($produk['sales_3w'] ?? 0); ?> unit
+                        </td>
+
+                        <td>
+                            <?= number_format((float) ($produk['sma3'] ?? 0), 2, ',', '.'); ?> unit
+                        </td>
+
+                        <td>
+                            <?php if (!empty($produk['saran_restock'])): ?>
+                                <strong style="color:#c62828;">+<?= (int) $produk['saran_restock']; ?> unit</strong>
+                            <?php else: ?>
+                                <span style="color:#666;">Cukup</span>
+                            <?php endif; ?>
+                        </td>
+
+                        <td>
 
                             <form
                                 action="index.php?action=update_stock"
@@ -103,7 +144,7 @@ require_once __DIR__ . '/../layouts/header_admin.php';
                                 <input
                                     type="hidden"
                                     name="id"
-                                    value="<?= $produk['id']; ?>"
+                                    value="<?= (int) $produk['id']; ?>"
                                 >
 
                                 <input
@@ -127,25 +168,9 @@ require_once __DIR__ . '/../layouts/header_admin.php';
 
                         <td>
 
-                            <?php if ((int)$produk['stok'] <= 0): ?>
-
-                                <span class="stock-status stock-empty">
-                                    Habis
-                                </span>
-
-                            <?php elseif ((int)$produk['stok'] <= 5): ?>
-
-                                <span class="stock-status stock-low">
-                                    Menipis
-                                </span>
-
-                            <?php else: ?>
-
-                                <span class="stock-status stock-safe">
-                                    Tersedia
-                                </span>
-
-                            <?php endif; ?>
+                            <span class="stock-status <?= htmlspecialchars($produk['rule_class'] ?? 'stock-safe', ENT_QUOTES, 'UTF-8'); ?>">
+                                <?= htmlspecialchars($produk['rule_status'] ?? 'Tersedia', ENT_QUOTES, 'UTF-8'); ?>
+                            </span>
 
                         </td>
 
@@ -156,7 +181,7 @@ require_once __DIR__ . '/../layouts/header_admin.php';
             <?php else: ?>
 
                 <tr>
-                    <td colspan="6" class="admin-empty">
+                    <td colspan="10" class="admin-empty">
                         Belum ada produk.
                     </td>
                 </tr>

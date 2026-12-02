@@ -28,13 +28,20 @@ class ProductModel
     // =========================
     // FILTER & SEARCH PRODUK
     // =========================
-    public function getFilteredProducts($search = '', $category = '', $limit = null)
+    public function getFilteredProducts($search = '', $category = '', $limit = null, $orderByPopular = false)
     {
-        $query = "SELECT * FROM " . $this->table_name . " WHERE 1=1";
+        $select = "SELECT p.*";
+        $join = "";
+        if ($orderByPopular) {
+            $select .= ", COALESCE(SUM(CASE WHEN o.id IS NOT NULL AND LOWER(COALESCE(o.status_pesanan, '')) <> 'dibatalkan' THEN od.jumlah ELSE 0 END), 0) AS jumlah_terjual";
+            $join = " LEFT JOIN order_details od ON od.product_id = p.id LEFT JOIN orders o ON o.id = od.order_id";
+        }
+
+        $query = $select . " FROM " . $this->table_name . " p" . $join . " WHERE 1=1";
         $params = [];
 
         if (!empty($search)) {
-            $query .= " AND (nama_produk LIKE :search OR deskripsi LIKE :search)";
+            $query .= " AND (p.nama_produk LIKE :search OR p.deskripsi LIKE :search)";
             $params[':search'] = '%' . $search . '%';
         }
 
@@ -42,32 +49,36 @@ class ProductModel
             switch (strtolower($category)) {
                 case 'baju':
                 case 'kaos':
-                    $query .= " AND (nama_produk LIKE '%kaos%' OR nama_produk LIKE '%t-shirt%' OR nama_produk LIKE '%polo%' OR nama_produk LIKE '%baju%' OR nama_produk LIKE '%tunik%' OR nama_produk LIKE '%blouse%')";
+                    $query .= " AND (p.nama_produk LIKE '%kaos%' OR p.nama_produk LIKE '%t-shirt%' OR p.nama_produk LIKE '%polo%' OR p.nama_produk LIKE '%baju%' OR p.nama_produk LIKE '%tunik%' OR p.nama_produk LIKE '%blouse%')";
                     break;
                 case 'kemeja':
-                    $query .= " AND (nama_produk LIKE '%kemeja%' OR nama_produk LIKE '%oxford%' OR nama_produk LIKE '%flanel%')";
+                    $query .= " AND (p.nama_produk LIKE '%kemeja%' OR p.nama_produk LIKE '%oxford%' OR p.nama_produk LIKE '%flanel%')";
                     break;
                 case 'celana':
-                    $query .= " AND (nama_produk LIKE '%celana%' OR nama_produk LIKE '%chino%' OR nama_produk LIKE '%jeans%' OR nama_produk LIKE '%cargo%' OR nama_produk LIKE '%sweatpants%' OR nama_produk LIKE '%jogger%' OR nama_produk LIKE '%ankle%')";
+                    $query .= " AND (p.nama_produk LIKE '%celana%' OR p.nama_produk LIKE '%chino%' OR p.nama_produk LIKE '%jeans%' OR p.nama_produk LIKE '%cargo%' OR p.nama_produk LIKE '%sweatpants%' OR p.nama_produk LIKE '%jogger%' OR p.nama_produk LIKE '%ankle%')";
                     break;
                 case 'jaket':
                 case 'outer':
-                    $query .= " AND (nama_produk LIKE '%jaket%' OR nama_produk LIKE '%hoodie%' OR nama_produk LIKE '%sweater%' OR nama_produk LIKE '%cardigan%' OR nama_produk LIKE '%bomber%' OR nama_produk LIKE '%parka%' OR nama_produk LIKE '%blazer%' OR nama_produk LIKE '%rompi%' OR nama_produk LIKE '%vest%')";
+                    $query .= " AND (p.nama_produk LIKE '%jaket%' OR p.nama_produk LIKE '%hoodie%' OR p.nama_produk LIKE '%sweater%' OR p.nama_produk LIKE '%cardigan%' OR p.nama_produk LIKE '%bomber%' OR p.nama_produk LIKE '%parka%' OR p.nama_produk LIKE '%blazer%' OR p.nama_produk LIKE '%rompi%' OR p.nama_produk LIKE '%vest%')";
                     break;
                 case 'batik':
-                    $query .= " AND (nama_produk LIKE '%batik%')";
+                    $query .= " AND (p.nama_produk LIKE '%batik%')";
                     break;
                 case 'sepatu':
-                    $query .= " AND (nama_produk LIKE '%sepatu%' OR nama_produk LIKE '%sneakers%')";
+                    $query .= " AND (p.nama_produk LIKE '%sepatu%' OR p.nama_produk LIKE '%sneakers%')";
                     break;
                 default:
-                    $query .= " AND (nama_produk LIKE :cat OR deskripsi LIKE :cat)";
+                    $query .= " AND (p.nama_produk LIKE :cat OR p.deskripsi LIKE :cat)";
                     $params[':cat'] = '%' . $category . '%';
                     break;
             }
         }
 
-        $query .= " ORDER BY id DESC";
+        if ($orderByPopular) {
+            $query .= " GROUP BY p.id, p.nama_produk, p.deskripsi, p.harga, p.stok, p.berat_gram, p.gambar ORDER BY jumlah_terjual DESC, p.id DESC";
+        } else {
+            $query .= " ORDER BY p.id DESC";
+        }
 
         if ($limit !== null && (int)$limit > 0) {
             $query .= " LIMIT " . (int)$limit;

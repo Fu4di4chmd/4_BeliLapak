@@ -1,4 +1,11 @@
-<?php require_once __DIR__ . '/../layouts/header.php'; ?>
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+$stockError = $_SESSION['stock_error'] ?? null;
+unset($_SESSION['stock_error']);
+require_once __DIR__ . '/../layouts/header.php';
+?>
 
 <style>
     /* Styling tombol kembali */
@@ -91,6 +98,12 @@
         </a>
 
         <h1 style="margin-bottom: 25px; font-size: 28px;">Keranjang Belanja</h1>
+
+        <?php if (!empty($stockError)): ?>
+            <div style="padding:12px 16px; border-radius:8px; margin-bottom:20px; background:#ffebee; color:#c62828; font-size:14px; font-weight:600;">
+                <?= htmlspecialchars($stockError, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        <?php endif; ?>
         
         <?php if (!empty($cart)): ?>
             <div class="cart-layout" style="display: grid; grid-template-columns: 1fr 350px; gap: 25px; align-items: start;">
@@ -103,6 +116,7 @@
                         $subtotal = $item['harga'] * $item['jumlah']; 
                         $total_belanja += $subtotal;
                         $jumlah_produk++;
+                        $stokInfo = $stockMap[$id] ?? ['stok' => (int) $item['jumlah'], 'habis' => false, 'kurang' => false];
                     ?>
                         <div class="cart-card-pink">
                             <!-- Checkbox -->
@@ -121,12 +135,21 @@
                                 <div class="text-pink" style="font-weight: 700; font-size: 14px;">
                                     Rp<?php echo number_format($item['harga'], 0, ',', '.'); ?>
                                 </div>
+                                <?php if (!empty($stokInfo['habis'])): ?>
+                                    <div style="color:#c62828; font-size:12px; font-weight:600; margin-top:4px;">Stok habis &mdash; hapus produk untuk melanjutkan checkout.</div>
+                                <?php elseif (!empty($stokInfo['kurang'])): ?>
+                                    <div style="color:#c62828; font-size:12px; font-weight:600; margin-top:4px;">Stok tersisa <?= (int) $stokInfo['stok']; ?> unit &mdash; kurangi jumlah pesanan.</div>
+                                <?php endif; ?>
                                 
                                 <!-- Kontrol Kuantitas -->
                                 <div class="qty-box">
                                     <a href="index.php?action=cart_decrease&id=<?php echo $id; ?>" class="qty-btn">−</a>
                                     <span class="qty-val"><?php echo (int)$item['jumlah']; ?></span>
-                                    <a href="index.php?action=cart_increase&id=<?php echo $id; ?>" class="qty-btn">+</a>
+                                    <?php if ((int)$item['jumlah'] < (int)$stokInfo['stok']): ?>
+                                        <a href="index.php?action=cart_increase&id=<?php echo $id; ?>" class="qty-btn">+</a>
+                                    <?php else: ?>
+                                        <span class="qty-btn" style="color:#ccc; cursor:not-allowed;" title="Batas stok tersedia">+</span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
@@ -169,7 +192,11 @@
                         <span class="text-pink">Rp<?php echo number_format($total_belanja, 0, ',', '.'); ?></span>
                     </div>
                         
-                    <a href="index.php?action=checkout" class="btn-checkout-pink">Checkout</a>
+                    <?php if (!empty($hasStockIssue)): ?>
+                        <button type="button" class="btn-checkout-pink" style="background:#ccc; cursor:not-allowed;" disabled>Periksa Stok Terlebih Dahulu</button>
+                    <?php else: ?>
+                        <a href="index.php?action=checkout" class="btn-checkout-pink">Checkout</a>
+                    <?php endif; ?>
                 </aside>
             </div>
             

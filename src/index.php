@@ -61,7 +61,9 @@ switch ($action) {
     // =========================
 
     case 'admin_dashboard':
-        require_once __DIR__ . '/views/admin/dashboard.php';
+        require_once __DIR__ . '/controllers/AdminController.php';
+        $admin = new AdminController();
+        $admin->dashboard();
         break;
 
     case 'manage_products':
@@ -74,6 +76,20 @@ switch ($action) {
         require_once __DIR__ . '/controllers/AdminController.php';
         $admin = new AdminController();
         $admin->store();
+        break;
+
+    case 'edit_product':
+        require_once __DIR__ . '/controllers/AdminController.php';
+        $admin = new AdminController();
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+        $admin->edit($id);
+        break;
+
+    case 'update_product':
+        require_once __DIR__ . '/controllers/AdminController.php';
+        $admin = new AdminController();
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : (int) ($_POST['id'] ?? 0);
+        $admin->update($id);
         break;
 
     case 'delete_product':
@@ -123,6 +139,20 @@ switch ($action) {
         $controller = new CartController();
         $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
         $controller->add($id);
+        break;
+
+    case 'cart_increase':
+        require_once __DIR__ . '/controllers/CartController.php';
+        $controller = new CartController();
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+        $controller->increase($id);
+        break;
+
+    case 'cart_decrease':
+        require_once __DIR__ . '/controllers/CartController.php';
+        $controller = new CartController();
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+        $controller->decrease($id);
         break;
 
     case 'cart_remove':

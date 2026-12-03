@@ -1,22 +1,96 @@
-
 <?php
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../models/ProductModel.php';
 require_once __DIR__ . '/../models/OrderModel.php';
+require_once __DIR__ . '/../models/AnalyticsModel.php';
 
 class AdminController
 {
     private $productModel;
     private $orderModel;
+    private $analyticsModel;
 
     public function __construct()
     {
+        $this->requireAdmin();
+
         $database = new Database();
         $db = $database->getConnection();
 
         $this->productModel = new ProductModel($db);
         $this->orderModel = new OrderModel($db);
+        $this->analyticsModel = new AnalyticsModel($db);
+    }
+
+    /**
+     * Memastikan seluruh endpoint admin hanya dapat diakses oleh akun ber-role admin.
+     */
+    private function requireAdmin()
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
+            header("Location: index.php?action=login");
+            exit;
+        }
+    }
+
+    /**
+     * Menyimpan file gambar produk ke folder uploads yang dipakai seluruh view.
+     */
+    private function handleImageUpload($fileInputName = 'gambar')
+    {
+        if (
+            !isset($_FILES[$fileInputName]) ||
+            $_FILES[$fileInputName]['error'] !== UPLOAD_ERR_OK
+        ) {
+            return null;
+        }
+
+        $originalName = basename($_FILES[$fileInputName]['name']);
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+        if (!in_array($ext, $allowedExt, true)) {
+            return null;
+        }
+
+        $safeBase = preg_replace('/[^A-Za-z0-9_-]/', '-', pathinfo($originalName, PATHINFO_FILENAME));
+        $safeBase = trim((string) $safeBase, '-');
+        if ($safeBase === '') {
+            $safeBase = 'produk';
+        }
+        $fileName = time() . '_' . $safeBase . '.' . $ext;
+
+        $uploadDir = __DIR__ . '/../static/uploads/uploads/';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        if (move_uploaded_file($_FILES[$fileInputName]['tmp_name'], $uploadDir . $fileName)) {
+            return $fileName;
+        }
+
+        return null;
+    }
+
+    // =========================
+    // DASHBOARD ADMIN + ANALITIK
+    // =========================
+    public function dashboard()
+    {
+        $summary = $this->analyticsModel->getDashboardSummary();
+        $topSelling = $this->analyticsModel->getTopSellingProducts(5);
+        $allProducts = $this->productModel->getAllProducts();
+        $stockEval = $this->analyticsModel->evaluateStockStatus($allProducts);
+        $stockSummary = $stockEval['summary'];
+        $salesSeries30 = $this->analyticsModel->getDailySalesSeries(30);
+        $restockAlerts = array_values(array_filter($stockEval['products'], static function ($item) {
+            return !empty($item['needs_restock']);
+        }));
+
+        require_once __DIR__ . '/../views/admin/dashboard.php';
     }
 
     // =========================
@@ -25,7 +99,24 @@ class AdminController
     public function index()
     {
         $products = $this->productModel->getAllProducts();
+        $editProduct = null;
 
+        require_once __DIR__ . '/../views/admin/manage_products.php';
+    }
+
+    // =========================
+    // FORM EDIT PRODUK
+    // =========================
+    public function edit($id)
+    {
+        $id = (int) $id;
+        $editProduct = $id > 0 ? $this->productModel->getProductById($id) : null;
+        if (!$editProduct) {
+            header("Location: index.php?action=manage_products&error=not_found");
+            exit;
+        }
+
+        $products = $this->productModel->getAllProducts();
         require_once __DIR__ . '/../views/admin/manage_products.php';
     }
 
@@ -41,34 +132,16 @@ class AdminController
 
         $nama_produk = trim($_POST['nama_produk'] ?? '');
         $deskripsi = trim($_POST['deskripsi'] ?? '');
-        $harga = (int) ($_POST['harga'] ?? 0);
-        $stok = (int) ($_POST['stok'] ?? 0);
-        $berat_gram = (int) ($_POST['berat_gram'] ?? 0);
+        $harga = max(0, (int) ($_POST['harga'] ?? 0));
+        $stok = max(0, (int) ($_POST['stok'] ?? 0));
+        $berat_gram = max(0, (int) ($_POST['berat_gram'] ?? 0));
 
-        $gambar = '';
-
-        if (
-            isset($_FILES['gambar']) &&
-            $_FILES['gambar']['error'] === UPLOAD_ERR_OK
-        ) {
-            $fileName = time() . '_' .
-                basename($_FILES['gambar']['name']);
-
-            $uploadDir = __DIR__ . '/../static/uploads/';
-
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0755, true);
-            }
-
-            if (
-                move_uploaded_file(
-                    $_FILES['gambar']['tmp_name'],
-                    $uploadDir . $fileName
-                )
-            ) {
-                $gambar = $fileName;
-            }
+        if ($nama_produk === '' || $deskripsi === '') {
+            header("Location: index.php?action=manage_products&error=invalid");
+            exit;
         }
+
+        $gambar = $this->handleImageUpload('gambar') ?? '';
 
         $this->productModel->createProduct(
             $nama_produk,
@@ -93,36 +166,24 @@ class AdminController
             exit;
         }
 
+        $id = (int) ($id > 0 ? $id : ($_POST['id'] ?? 0));
+        if ($id <= 0 || !$this->productModel->getProductById($id)) {
+            header("Location: index.php?action=manage_products&error=not_found");
+            exit;
+        }
+
         $nama_produk = trim($_POST['nama_produk'] ?? '');
         $deskripsi = trim($_POST['deskripsi'] ?? '');
-        $harga = (int) ($_POST['harga'] ?? 0);
-        $stok = (int) ($_POST['stok'] ?? 0);
-        $berat_gram = (int) ($_POST['berat_gram'] ?? 0);
+        $harga = max(0, (int) ($_POST['harga'] ?? 0));
+        $stok = max(0, (int) ($_POST['stok'] ?? 0));
+        $berat_gram = max(0, (int) ($_POST['berat_gram'] ?? 0));
 
-        $gambar_baru = null;
-
-        if (
-            isset($_FILES['gambar']) &&
-            $_FILES['gambar']['error'] === UPLOAD_ERR_OK
-        ) {
-            $fileName = time() . '_' .
-                basename($_FILES['gambar']['name']);
-
-            $uploadDir = __DIR__ . '/../static/uploads/';
-
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0755, true);
-            }
-
-            if (
-                move_uploaded_file(
-                    $_FILES['gambar']['tmp_name'],
-                    $uploadDir . $fileName
-                )
-            ) {
-                $gambar_baru = $fileName;
-            }
+        if ($nama_produk === '' || $deskripsi === '') {
+            header("Location: index.php?action=edit_product&id=" . $id . "&error=invalid");
+            exit;
         }
+
+        $gambar_baru = $this->handleImageUpload('gambar');
 
         $this->productModel->updateProduct(
             $id,
@@ -152,11 +213,14 @@ class AdminController
     }
 
     // =========================
-    // KELOLA STOK
+    // KELOLA STOK + KOMPUTASIONAL
     // =========================
     public function stock()
     {
-        $products = $this->productModel->getAllProducts();
+        $rawProducts = $this->productModel->getAllProducts();
+        $stockEval = $this->analyticsModel->evaluateStockStatus($rawProducts);
+        $products = $stockEval['products'];
+        $stockSummary = $stockEval['summary'];
 
         require_once __DIR__ . '/../views/admin/manage_stock.php';
     }
@@ -200,10 +264,6 @@ class AdminController
     // =========================
     public function updateOrderStatus()
     {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header("Location: index.php?action=order_list");
             exit;
@@ -211,14 +271,16 @@ class AdminController
 
         $id = (int) ($_POST['id'] ?? 0);
 
-        $status = trim(
+        $status = strtolower(trim(
             $_POST['status_pesanan'] ?? ''
-        );
+        ));
 
         $allowedStatus = [
+            'menunggu konfirmasi',
             'diproses',
             'dikirim',
-            'selesai'
+            'selesai',
+            'dibatalkan'
         ];
 
         if (
@@ -230,7 +292,6 @@ class AdminController
         }
 
         try {
-
             $berhasil = $this->orderModel->updateStatusPesanan(
                 $id,
                 $status
@@ -243,9 +304,7 @@ class AdminController
 
             header("Location: index.php?action=order_list&error=failed");
             exit;
-
         } catch (PDOException $e) {
-
             error_log(
                 "Gagal update status pesanan: " . $e->getMessage()
             );

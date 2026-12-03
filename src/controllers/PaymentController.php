@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../config/api_config.php';
+require_once file_exists(__DIR__ . '/../config/api_config.php')
+    ? __DIR__ . '/../config/api_config.php'
+    : __DIR__ . '/../config/api_config.example.php';
 require_once __DIR__ . '/../models/OrderModel.php';
 require_once __DIR__ . '/../models/UserModel.php';
 
@@ -599,33 +601,31 @@ class PaymentController
 
         $this->loadMidtrans();
 
-       
-$serverKey = trim((string) MIDTRANS_SERVER_KEY);
-$incomingSig = (string) ($raw['signature_key'] ?? '');
+        $serverKey = trim((string) MIDTRANS_SERVER_KEY);
+        $incomingSig = (string) ($raw['signature_key'] ?? '');
 
-if (
-    $serverKey === '' ||
-    $incomingSig === '' ||
-    empty($raw['status_code']) ||
-    !isset($raw['gross_amount'])
-) {
-    http_response_code(403);
-    exit('Invalid notification signature');
-}
+        if (
+            $serverKey === '' ||
+            $incomingSig === '' ||
+            empty($raw['status_code']) ||
+            !isset($raw['gross_amount'])
+        ) {
+            http_response_code(403);
+            exit('Invalid notification signature');
+        }
 
-$expectedSignature = hash(
-    'sha512',
-    (string) $raw['order_id'] .
-    (string) $raw['status_code'] .
-    (string) $raw['gross_amount'] .
-    $serverKey
-);
+        $expectedSignature = hash(
+            'sha512',
+            (string) $raw['order_id'] .
+            (string) $raw['status_code'] .
+            (string) $raw['gross_amount'] .
+            $serverKey
+        );
 
-if (!hash_equals($expectedSignature, $incomingSig)) {
-    http_response_code(403);
-    exit('Invalid signature');
-}
-
+        if (!hash_equals($expectedSignature, $incomingSig)) {
+            http_response_code(403);
+            exit('Invalid signature');
+        }
 
         $lookupId = !empty($raw['transaction_id']) ? (string) $raw['transaction_id'] : (string) $raw['order_id'];
         $statusResponse = \Midtrans\Transaction::status($lookupId);

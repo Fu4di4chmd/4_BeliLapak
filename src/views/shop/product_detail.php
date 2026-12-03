@@ -1,4 +1,11 @@
-<?php require_once __DIR__ . '/../layouts/header.php'; ?>
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+$stockError = $_SESSION['stock_error'] ?? null;
+unset($_SESSION['stock_error']);
+require_once __DIR__ . '/../layouts/header.php';
+?>
 
 <style>
     .btn-outline-pink {
@@ -64,31 +71,45 @@
                     </div>
                     
                     <div style="margin-bottom: 25px; color: #777; font-size: 15px;">
-                        Stok Tersedia: <strong style="color: #333;"><?php echo (int)$produk['stok']; ?></strong>
+                        <?php $stokTersedia = (int) ($produk['stok'] ?? 0); ?>
+                        <?php if ($stokTersedia > 0): ?>
+                            Stok Tersedia: <strong style="color: #333;"><?= $stokTersedia; ?></strong>
+                        <?php else: ?>
+                            <span style="display:inline-block; padding:4px 10px; border-radius:6px; background:#ffebee; color:#c62828; font-weight:600; font-size:13px;">Stok Habis</span>
+                        <?php endif; ?>
                     </div>
+
+                    <?php if (!empty($stockError)): ?>
+                        <div style="padding:10px 14px; border-radius:8px; margin-bottom:18px; background:#ffebee; color:#c62828; font-size:13px; font-weight:600;">
+                            <?= htmlspecialchars($stockError, ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="product-description" style="margin-bottom: 30px; line-height: 1.6; color: #444;">
                         <h3 style="font-size: 16px; margin-bottom: 10px;">Deskripsi Produk</h3>
                         <p><?php echo nl2br(htmlspecialchars($produk['deskripsi'] ?? 'Deskripsi produk belum tersedia.')); ?></p>
                     </div>
 
-                    <form action="index.php?action=cart_add" method="POST" class="product-actions" style="display: flex; gap: 15px; width: 100%;">
-                        <!-- Mengirim ID produk -->
-                        <input type="hidden" name="id" value="<?php echo htmlspecialchars($produk['id']); ?>">
-                        
-                        <!-- Default jumlah barang = 1 -->
-                        <input type="hidden" name="jumlah" value="1">
-                        
-                        <!-- Tombol Keranjang -->
-                        <button type="submit" name="action_type" value="cart" class="btn-outline-pink" style="cursor: pointer; border: 2px solid #e0145c;">
-                            + Keranjang
-                        </button>
-                        
-                        <!-- Tombol Beli Sekarang -->
-                        <button type="submit" name="action_type" value="buy_now" class="btn-solid-pink" style="cursor: pointer; border: 2px solid #e0145c;">
-                            Beli Sekarang
-                        </button>
-                    </form>
+                    <?php if ($stokTersedia > 0): ?>
+                        <form action="index.php?action=cart_add" method="POST" class="product-actions" style="display: flex; gap: 15px; width: 100%; align-items: center;">
+                            <input type="hidden" name="id" value="<?php echo htmlspecialchars($produk['id']); ?>">
+                            <input type="number" name="jumlah" value="1" min="1" max="<?= $stokTersedia; ?>" style="width:72px; padding:11px 10px; border:1px solid #ddd; border-radius:8px; text-align:center; font-weight:600;" aria-label="Jumlah">
+
+                            <button type="submit" name="action_type" value="cart" class="btn-outline-pink" style="cursor: pointer; border: 2px solid #e0145c;">
+                                + Keranjang
+                            </button>
+
+                            <button type="submit" name="action_type" value="buy_now" class="btn-solid-pink" style="cursor: pointer; border: 2px solid #e0145c;">
+                                Beli Sekarang
+                            </button>
+                        </form>
+                    <?php else: ?>
+                        <div class="product-actions" style="display: flex; gap: 15px; width: 100%;">
+                            <button type="button" disabled style="flex:1; padding:12px; border:none; border-radius:8px; background:#e5e7eb; color:#6b7280; font-weight:600; cursor:not-allowed;">
+                                Stok Habis &mdash; Tidak Dapat Dibeli
+                            </button>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
             </div>

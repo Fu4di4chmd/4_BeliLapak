@@ -4,10 +4,10 @@ require_once __DIR__ . '/../layouts/header.php';
 
 $statusPembayaran = strtolower((string) ($order['status_pembayaran'] ?? 'pending'));
 $labelMap = [
-    'settlement' => ['judul' => 'Pembayaran Berhasil!', 'pesan' => 'Pembayaran Anda telah diterima dan dikonfirmasi oleh Midtrans.', 'bg' => '#e8f5e9', 'color' => '#2e7d32'],
-    'pending'    => ['judul' => 'Menunggu Pembayaran', 'pesan' => 'Silakan selesaikan pembayaran sesuai instruksi yang dipilih di Midtrans. Halaman ini akan otomatis memperbarui status setelah pembayaran diterima.', 'bg' => '#fff8e1', 'color' => '#f57f17'],
-    'expire'     => ['judul' => 'Pembayaran Kedaluwarsa', 'pesan' => 'Batas waktu pembayaran telah habis. Anda dapat membuat pembayaran baru.', 'bg' => '#ffebee', 'color' => '#c62828'],
-    'cancel'     => ['judul' => 'Pembayaran Dibatalkan', 'pesan' => 'Transaksi dibatalkan atau ditolak. Anda dapat mencoba membayar ulang.', 'bg' => '#ffebee', 'color' => '#c62828'],
+    'settlement' => ['label' => 'Dibayar', 'judul' => 'Pembayaran Berhasil!', 'pesan' => 'Pembayaran Anda telah diterima.', 'bg' => '#e8f5e9', 'color' => '#2e7d32'],
+    'pending'    => ['label' => 'Pending', 'judul' => 'Menunggu Pembayaran', 'pesan' => 'Silakan selesaikan pembayaran sesuai instruksi yang dipilih di Midtrans. Halaman ini akan otomatis memperbarui status setelah pembayaran diterima.', 'bg' => '#fff8e1', 'color' => '#f57f17'],
+    'expire'     => ['label' => 'Kedaluwarsa', 'judul' => 'Pembayaran Kedaluwarsa', 'pesan' => 'Batas waktu pembayaran telah habis. Anda dapat membuat pembayaran baru.', 'bg' => '#ffebee', 'color' => '#c62828'],
+    'cancel'     => ['label' => 'Dibatalkan', 'judul' => 'Pembayaran Dibatalkan', 'pesan' => 'Transaksi dibatalkan atau ditolak. Anda dapat mencoba membayar ulang.', 'bg' => '#ffebee', 'color' => '#c62828'],
 ];
 $info = $labelMap[$statusPembayaran] ?? $labelMap['pending'];
 ?>
@@ -15,7 +15,7 @@ $info = $labelMap[$statusPembayaran] ?? $labelMap['pending'];
 <h1 class="checkout-title"><?= htmlspecialchars($info['judul'], ENT_QUOTES, 'UTF-8'); ?></h1>
 <div class="checkout-card">
     <div style="padding:12px 14px; border-radius:8px; margin-bottom:18px; background:<?= $info['bg']; ?>; color:<?= $info['color']; ?>; font-weight:600;">
-        Status Pembayaran: <?= htmlspecialchars(ucfirst($statusPembayaran), ENT_QUOTES, 'UTF-8'); ?>
+        Status Pembayaran: <?= htmlspecialchars($info['label'], ENT_QUOTES, 'UTF-8'); ?>
     </div>
     <p style="margin-bottom:14px;"><?= htmlspecialchars($info['pesan'], ENT_QUOTES, 'UTF-8'); ?></p>
     <?php if (!empty($syncWarning)): ?>

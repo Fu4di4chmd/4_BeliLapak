@@ -72,6 +72,14 @@ class OrderModel
             // AMBIL ID PESANAN
             $orderId = $this->conn->lastInsertId();
 
+            // VALIDASI & KURANGI STOK PRODUK SECARA ATOMIK
+            $lockStmt = $this->conn->prepare(
+                "SELECT id, nama_produk, stok FROM products WHERE id = :id FOR UPDATE"
+            );
+            $deductStmt = $this->conn->prepare(
+                "UPDATE products SET stok = stok - :qty WHERE id = :id AND stok >= :qty_check"
+            );
+
             // SIMPAN DETAIL PRODUK
             $detailQuery = "INSERT INTO order_details (
                                 order_id,
@@ -88,11 +96,35 @@ class OrderModel
             $detailStmt = $this->conn->prepare($detailQuery);
 
             foreach ($details as $item) {
+                $productId = (int) $item['product_id'];
+                $qty = (int) $item['jumlah'];
+
+                $lockStmt->execute([':id' => $productId]);
+                $prod = $lockStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$prod) {
+                    throw new RuntimeException("Produk tidak ditemukan.");
+                }
+                $stokTersedia = (int) $prod['stok'];
+                if ($stokTersedia <= 0) {
+                    throw new RuntimeException('Stok produk "' . $prod['nama_produk'] . '" sudah habis dan tidak dapat dibeli.');
+                }
+                if ($stokTersedia < $qty) {
+                    throw new RuntimeException('Stok produk "' . $prod['nama_produk'] . '" tidak mencukupi (tersisa ' . $stokTersedia . ').');
+                }
+
+                $deductStmt->execute([
+                    ':qty' => $qty,
+                    ':id' => $productId,
+                    ':qty_check' => $qty
+                ]);
+                if ($deductStmt->rowCount() !== 1) {
+                    throw new RuntimeException('Gagal memperbarui stok produk "' . $prod['nama_produk'] . '".');
+                }
 
                 $detailStmt->execute([
                     ':order_id' => $orderId,
-                    ':product_id' => $item['product_id'],
-                    ':jumlah' => $item['jumlah'],
+                    ':product_id' => $productId,
+                    ':jumlah' => $qty,
                     ':harga' => $item['harga']
                 ]);
             }
@@ -201,25 +233,58 @@ class OrderModel
     public function updateStatusPesanan($id, $status)
     {
         $statusValid = [
+            'menunggu konfirmasi',
             'diproses',
             'dikirim',
-            'selesai'
+            'selesai',
+            'dibatalkan'
         ];
 
         if (!in_array($status, $statusValid, true)) {
             return false;
         }
 
-        $query = "UPDATE orders
-                  SET status_pesanan = :status
-                  WHERE id = :id";
+        try {
+            $this->conn->beginTransaction();
 
-        $stmt = $this->conn->prepare($query);
+            $currStmt = $this->conn->prepare("SELECT status_pesanan FROM orders WHERE id = :id FOR UPDATE");
+            $currStmt->execute([':id' => $id]);
+            $current = $currStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
+                $this->conn->rollBack();
+                return false;
+            }
 
-        return $stmt->execute([
-            ':status' => $status,
-            ':id' => $id
-        ]);
+            $oldStatus = strtolower(trim((string) ($current['status_pesanan'] ?? '')));
+
+            $query = "UPDATE orders
+                      SET status_pesanan = :status
+                      WHERE id = :id";
+            $stmt = $this->conn->prepare($query);
+            $ok = $stmt->execute([
+                ':status' => $status,
+                ':id' => $id
+            ]);
+
+            if ($ok && $status === 'dibatalkan' && $oldStatus !== 'dibatalkan') {
+                $details = $this->getOrderDetails($id);
+                $restoreStmt = $this->conn->prepare("UPDATE products SET stok = stok + :qty WHERE id = :id");
+                foreach ($details as $d) {
+                    $restoreStmt->execute([
+                        ':qty' => (int) $d['jumlah'],
+                        ':id' => (int) $d['product_id']
+                    ]);
+                }
+            }
+
+            $this->conn->commit();
+            return $ok;
+        } catch (Exception $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw $e;
+        }
     }
 
     // =================================

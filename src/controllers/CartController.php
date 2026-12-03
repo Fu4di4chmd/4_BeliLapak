@@ -23,9 +23,23 @@ class CartController
     {
         $cart = $_SESSION['cart'] ?? [];
         $subtotal = 0;
+        $stockMap = [];
+        $hasStockIssue = false;
 
-        foreach ($cart as $item) {
+        foreach ($cart as $id => $item) {
             $subtotal += $item['harga'] * $item['jumlah'];
+            $produk = $this->productModel->getProductById((int) $id);
+            $stokTersedia = $produk ? (int) $produk['stok'] : 0;
+            $stokHabis = $stokTersedia <= 0;
+            $stokKurang = !$stokHabis && ((int) $item['jumlah'] > $stokTersedia);
+            if ($stokHabis || $stokKurang) {
+                $hasStockIssue = true;
+            }
+            $stockMap[$id] = [
+                'stok' => $stokTersedia,
+                'habis' => $stokHabis,
+                'kurang' => $stokKurang
+            ];
         }
 
         require_once __DIR__ . '/../views/shop/cart.php';
@@ -37,10 +51,10 @@ class CartController
             session_start();
         }
 
-        // Ambil ID dari POST jika tidak ada di parameter URL (karena kita pakai form)
         if (!$id && isset($_POST['id'])) {
             $id = $_POST['id'];
         }
+        $id = (int) $id;
 
         $produk = $this->productModel->getProductById($id);
 
@@ -49,12 +63,28 @@ class CartController
             exit;
         }
 
+        $stokTersedia = (int) ($produk['stok'] ?? 0);
+        if ($stokTersedia <= 0) {
+            $_SESSION['stock_error'] = 'Stok produk "' . $produk['nama_produk'] . '" sedang habis dan tidak dapat dibeli.';
+            header('Location: index.php?action=detail&id=' . $id);
+            exit;
+        }
+
         if (!isset($_SESSION['cart'])) {
             $_SESSION['cart'] = [];
         }
 
-        // Ambil jumlah dari form, jika tidak ada default ke 1
-        $jumlah = isset($_POST['jumlah']) ? (int)$_POST['jumlah'] : 1;
+        $jumlah = isset($_POST['jumlah']) ? max(1, (int) $_POST['jumlah']) : 1;
+        $existingQty = isset($_SESSION['cart'][$id]) ? (int) $_SESSION['cart'][$id]['jumlah'] : 0;
+
+        if (($existingQty + $jumlah) > $stokTersedia) {
+            $_SESSION['stock_error'] = 'Jumlah pesanan untuk "' . $produk['nama_produk'] . '" melebihi stok tersedia (' . $stokTersedia . ').';
+            $redirect = (($_POST['action_type'] ?? 'cart') === 'buy_now' && $existingQty > 0)
+                ? 'index.php?action=cart'
+                : 'index.php?action=detail&id=' . $id;
+            header('Location: ' . $redirect);
+            exit;
+        }
 
         if (isset($_SESSION['cart'][$id])) {
             $_SESSION['cart'][$id]['jumlah'] += $jumlah;
@@ -68,22 +98,16 @@ class CartController
             ];
         }
 
-        // ----------------------------------------------------
-        // LOGIKA PENENTUAN ARAH HALAMAN (REDIRECT)
-        // ----------------------------------------------------
         $action_type = $_POST['action_type'] ?? 'cart';
 
         if ($action_type === 'buy_now') {
-            // Jika tombol 'Beli Sekarang' ditekan
             header('Location: index.php?action=checkout');
         } else {
-            // Jika tombol '+ Keranjang' ditekan
             header('Location: index.php?action=cart');
         }
         exit;
     }
 
-    // Fungsi untuk menghapus 1 produk dari keranjang
     public function remove($id)
     {
         if (session_status() === PHP_SESSION_NONE) {
@@ -98,22 +122,30 @@ class CartController
         exit;
     }
 
-    // Fungsi untuk menambah jumlah produk (+)
     public function increase($id)
     {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
 
+        $id = (int) $id;
         if (isset($_SESSION['cart'][$id])) {
-            $_SESSION['cart'][$id]['jumlah']++;
+            $produk = $this->productModel->getProductById($id);
+            $stokTersedia = $produk ? (int) $produk['stok'] : 0;
+
+            if ($stokTersedia <= 0) {
+                $_SESSION['stock_error'] = 'Stok produk "' . ($_SESSION['cart'][$id]['nama_produk'] ?? '') . '" sudah habis.';
+            } elseif ((int) $_SESSION['cart'][$id]['jumlah'] >= $stokTersedia) {
+                $_SESSION['stock_error'] = 'Stok produk "' . $produk['nama_produk'] . '" hanya tersisa ' . $stokTersedia . '.';
+            } else {
+                $_SESSION['cart'][$id]['jumlah']++;
+            }
         }
 
         header('Location: index.php?action=cart');
         exit;
     }
 
-    // Fungsi untuk mengurangi jumlah produk (-)
     public function decrease($id)
     {
         if (session_status() === PHP_SESSION_NONE) {
@@ -124,7 +156,6 @@ class CartController
             if ($_SESSION['cart'][$id]['jumlah'] > 1) {
                 $_SESSION['cart'][$id]['jumlah']--;
             } else {
-                // Jika jumlah 1 dan dikurangi, maka produk dihapus dari keranjang
                 unset($_SESSION['cart'][$id]);
             }
         }
@@ -133,7 +164,6 @@ class CartController
         exit;
     }
 
-    // Fungsi untuk menghapus beberapa produk sekaligus
     public function removeSelected($ids)
     {
         if (session_status() === PHP_SESSION_NONE) {
@@ -143,13 +173,13 @@ class CartController
         $ids = explode(',', $ids);
 
         foreach ($ids as $id) {
-            $id = (int)$id;
+            $id = (int) $id;
 
             if (isset($_SESSION['cart'][$id])) {
                 unset($_SESSION['cart'][$id]);
             }
         }
-        
+
         header('Location: index.php?action=cart');
         exit;
     }

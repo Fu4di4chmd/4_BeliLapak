@@ -77,13 +77,23 @@
     <!-- GRID KATALOG PRODUK -->
     <div class="product-grid">
         <?php if (!empty($produk_list)): ?>
+            <?php $topSellingIds = $top_selling_ids ?? []; ?>
             <?php foreach ($produk_list as $produk): ?>
-            <a href="index.php?action=detail&id=<?php echo $produk['id']; ?>" class="product-card">
+            <a href="index.php?action=detail&id=<?php echo $produk['id']; ?>" class="product-card" style="position: relative;">
+                <?php if (in_array((int) $produk['id'], $topSellingIds, true)): ?>
+                    <span style="position:absolute; top:8px; left:8px; background:#e0145c; color:#fff; font-size:11px; font-weight:700; padding:3px 8px; border-radius:12px; z-index:2;">Terlaris</span>
+                <?php endif; ?>
                 <img src="static/uploads/uploads/<?php echo !empty($produk['gambar']) ? $produk['gambar'] : 'default.jpg'; ?>" alt="<?php echo htmlspecialchars($produk['nama_produk']); ?>" class="product-img">
                 <div class="product-info">
                     <div class="product-title"><?php echo htmlspecialchars($produk['nama_produk']); ?></div>
                     <div class="product-price">Rp<?php echo number_format($produk['harga'], 0, ',', '.'); ?></div>
-                    <div class="product-stats">Sisa Stok: <?php echo $produk['stok']; ?></div>
+                    <div class="product-stats">
+                        <?php if ((int) $produk['stok'] > 0): ?>
+                            Stok: <?php echo (int) $produk['stok']; ?>
+                        <?php else: ?>
+                            <span style="color:#c62828; font-weight:600;">Stok Habis</span>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </a>
             <?php endforeach; ?>
